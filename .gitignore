@@ -1,0 +1,32 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# macOS metadata
+.DS_Store
+
+# IDE / editor files
+.vscode/
+.idea/
+
+# Generated model binaries and output artifacts (keep directory structure)
+models/*.joblib
+models/*.pkl
+results/figures/*.png
+results/figures/*.jpg
+results/figures/*.pdf
+results/metrics/*.csv
+results/metrics/*.json
+results/predictions/*.csv
+results/predictions/*.json
