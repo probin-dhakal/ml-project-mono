@@ -54,8 +54,8 @@ The dataset resides in `dataset/` (`612` total 8-bit RGB `.png` files):
 - **Precision / Recall / F1-score (Cataract):** `0.9667` / `0.8788` / `0.9206`
 - **Specificity (Normal):** `0.9811`
 - **Test ROC-AUC / Average Precision:** `0.9800` / `0.9713`
-- **Training Time (`GridSearchCV`):** `12.158 s`
-- **Test Prediction Time:** `0.0487 s` (`0.57 ms` per feature vector; `~20–34 ms` per raw image end-to-end)
+- **Training Time (`GridSearchCV`):** `13.172 s`
+- **Test Prediction Time:** `0.0457 s` (`0.53 ms` per feature vector; `~20–34 ms` per raw image end-to-end)
 
 > *Note:* This project is an academic research prototype and is not a clinically validated diagnostic system.
 

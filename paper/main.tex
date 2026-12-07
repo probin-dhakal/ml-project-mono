@@ -1,0 +1,300 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Detection of Cataracts from Eye Images Using Machine Learning}
+
+\author{\IEEEauthorblockN{Mayur Ranjan, Scholar ID: 2314066}
+\IEEEauthorblockA{\textit{Department of Electronics and Communication Engineering} \\
+\textit{National Institute of Technology, Silchar}\\
+Silchar, India}}
+
+\maketitle
+
+\begin{abstract}
+Cataract is a leading cause of preventable visual impairment globally, motivating accessible and interpretable computer-aided screening tools from ocular photographs. This paper presents a classical, leakage-free Machine Learning pipeline built exclusively around handcrafted visual descriptors and a Support Vector Machine (SVM) classifier for binary cataract detection (\textit{Normal} vs.\ \textit{Cataract}). A forensic audit of the raw 612-image ocular dataset revealed 182 exact duplicate files and 52.9\% train--test leakage across the pre-packaged directories; exact MD5 deduplication and perceptual difference-hash clustering yielded 430 unique images partitioned into leakage-free 80\% training (344 images) and 20\% testing (86 images) sets via \texttt{StratifiedGroupKFold}. Following deterministic OpenCV preprocessing (resizing to $128\times128$, grayscale conversion, $3\times3$ Gaussian smoothing, CLAHE enhancement, and intensity normalization), four feature configurations are evaluated independently under an identical Radial Basis Function (RBF) SVM pipeline with training-only \texttt{StandardScaler} and 5-fold cross-validated \texttt{GridSearchCV}: Histogram of Oriented Gradients (HOG, 1,764-d), uniform Local Binary Patterns (LBP, 28-d), Gray-Level Co-occurrence Matrix descriptors (GLCM, 15-d), and their concatenation (Combined, 1,807-d). Selected solely by training cross-validation accuracy ($84.61\% \pm 5.81\%$, $0.9109$ ROC-AUC), the Combined RBF-SVM ($C=10.0$, $\gamma=\text{scale}$) achieves $94.19\%$ accuracy, $96.67\%$ precision, $87.88\%$ recall, $92.06\%$ F1-score, $98.11\%$ specificity, and $0.9800$ ROC-AUC on the untouched test set in $0.53\,\text{ms}$ per feature vector. This study represents an experimental research prototype and not a clinically validated diagnostic system.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Cataract Detection, Support Vector Machine, Histogram of Oriented Gradients, Local Binary Patterns, Gray-Level Co-occurrence Matrix, CLAHE, Medical Image Classification.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Cataract, defined clinically by progressive opacification of the crystalline lens inside the eye, remains the single largest cause of global blindness and a major contributor to moderate-to-severe vision impairment worldwide~\cite{gbd2021blindness}. Although surgical extraction of the opaque lens is safe and effective, millions of individuals in rural and resource-constrained regions remain undiagnosed due to shortages of trained ophthalmologists and slit-lamp biomicroscopy infrastructure.
+
+Automated analysis of anterior-segment and external eye photographs offers a low-cost screening pathway capable of flagging suspected cataract cases for specialist referral. While deep convolutional architectures have gained popularity in ophthalmic imaging, deep models generally require thousands of diverse annotated scans to generalize reliably and offer limited transparency over which structural cues drive predictions. In small-sample clinical cohorts comprising only a few hundred unique photographs, classical machine learning pipelines pairing domain-motivated gradient and texture descriptors with maximum-margin Support Vector Machines (SVMs)~\cite{cortes1995svm} provide mathematically grounded, interpretable, and computationally lightweight baselines.
+
+This study develops and rigorously evaluates an end-to-end SVM-based cataract detection framework under strict leakage-free controls. The primary objectives and contributions of this work are:
+\begin{itemize}
+    \item A comprehensive integrity and duplication audit of the raw eye-image archive using OpenCV validation, MD5 hashing, and perceptual difference hashing (dHash), eliminating cross-split duplicate leakage prior to modeling.
+    \item A consistent, structure-preserving OpenCV preprocessing pipeline integrating noise suppression and Contrast Limited Adaptive Histogram Equalization (CLAHE)~\cite{zuiderveld1994clahe}.
+    \item A controlled feature-ablation study evaluating HOG~\cite{dalal2005hog}, multi-scale uniform LBP~\cite{ojala2002lbp}, rotation-invariant GLCM~\cite{haralick1973glcm}, and their concatenated representation under identical data splits and strictly SVM classification.
+    \item Leakage-free hyperparameter optimization via \texttt{StandardScaler} and \texttt{GridSearchCV} inside a scikit-learn \texttt{Pipeline}, followed by single-pass held-out evaluation across ten clinical and computational metrics and a reusable inference tool.
+\end{itemize}
+
+\section{Related Work}
+Classical computer-aided ophthalmic diagnosis relies heavily on handcrafted statistical and structural descriptors coupled with kernel-based classifiers. Xiong et al.~\cite{xiong2018cataract} proposed an automatic cataract classification framework based on multi-feature fusion and SVM, demonstrating that combining complementary texture and intensity statistics improves grading reliability over single descriptors. Hu et al.~\cite{hu2020unified} developed a unified diagnostic pipeline for nuclear cataract grading from smartphone-acquired slit-lamp images, highlighting the practical utility of portable anterior-eye photography outside hospital clinics.
+
+In related ocular and deep-hybrid studies, Zhou et al.~\cite{zhou2020cataract} modeled discrete state transitions for automatic cataract severity grading, while Wu et al.~\cite{wu2025explainable} recently emphasized explainable machine learning frameworks built upon interpretable visual features for cataract recognition. Across broader computer vision literature, Dalal and Triggs~\cite{dalal2005hog} established Histograms of Oriented Gradients (HOG) for capturing localized edge orientations and contour geometry; Ojala et al.~\cite{ojala2002lbp} introduced multiresolution uniform Local Binary Patterns (LBP) for illumination-robust micro-texture characterization; and Haralick et al.~\cite{haralick1973glcm} formalized Gray-Level Co-occurrence Matrix (GLCM) second-order statistics to quantify spatial intensity transitions.
+
+Because lens opacification blurs crisp pupillary edges while simultaneously altering localized surface texture and contrast, combining HOG, LBP, and GLCM provides a physically grounded feature space for Support Vector Machine classification~\cite{cortes1995svm}. Unlike multi-algorithm benchmark studies, the present work isolates feature representation impact by holding the classifier fixed exclusively to RBF-kernel SVM across all experiments.
+
+\section{Dataset Description}
+\subsection{Source, Format, and Raw Structure}
+Experiments were conducted on the locally stored ocular image dataset located in the project workspace (\texttt{dataset/}), organized into pre-existing \texttt{train/} and \texttt{test/} subdirectories containing two binary categories: \textit{Normal} (label \texttt{0}) and \textit{Cataract} (label \texttt{1}). No external images were downloaded and no original files were modified. Automated inspection confirmed that all 612 files are valid, uncorrupted 8-bit RGB Portable Network Graphics (\texttt{.png}) images distributed across the raw folders as 245 \texttt{train/cataract}, 246 \texttt{train/normal}, 61 \texttt{test/cataract}, and 60 \texttt{test/normal}. Image dimensions span 391 unique resolutions ranging from $54\times36$ pixels to $6622\times3826$ pixels (median $557\times335$), with file sizes between $3.9\,\text{KB}$ and $29.0\,\text{MB}$ (median $220.7\,\text{KB}$).
+
+\subsection{Duplicate Audit and Leakage-Free Splitting}
+Cryptographic MD5 hashing of all 612 files revealed a critical flaw in the pre-packaged directory split: only 430 unique MD5 hashes exist ($168$ \textit{Cataract} and $262$ \textit{Normal}), meaning 182 files are exact byte-for-byte duplicates. Zero exact duplicates cross between the \textit{Normal} and \textit{Cataract} labels, confirming label consistency. However, 54 MD5 duplicate groups cross the raw \texttt{train/test} boundary, causing 64 of the 121 raw test images ($52.9\%$) to appear identically in the raw training folder. Evaluating on the raw \texttt{test/} directory would therefore inflate performance via memorization.
+
+To guarantee scientifically valid evaluation, all 182 exact duplicates were removed in memory by retaining one canonical file per unique MD5 hash ($N = 430$). Next, 64-bit perceptual difference hashes (dHash) grouped near-duplicate images (Hamming distance $\le 4$) into 390 connected source clusters. Finally, \texttt{StratifiedGroupKFold} ($5$ folds, seed $42$) partitioned the clean dataset into a leakage-free \textbf{80\% training split} ($344$ images: $209$ Normal, $135$ Cataract) and \textbf{20\% held-out test split} ($86$ images: $53$ Normal, $33$ Cataract), verified to have \textbf{zero} MD5 overlap and \textbf{zero} near-duplicate group overlap across splits (Table~\ref{tab:dataset_split} and Fig.~\ref{fig:dataset_dist}).
+
+\begin{table}[t]
+\centering
+\caption{Raw Dataset Audit vs.\ Leakage-Free 80/20 Split Accounting}
+\label{tab:dataset_split}
+\begin{tabular}{lcccc}
+\toprule
+Partition & Normal (0) & Cataract (1) & Total & Cataract Share \\
+\midrule
+Raw \texttt{train/} & 246 & 245 & 491 & 49.90\% \\
+Raw \texttt{test/}  & 60  & 61  & 121 & 50.41\% \\
+\midrule
+Clean Train (80\%)  & 209 & 135 & 344 & 39.24\% \\
+Clean Test (20\%)   & 53  & 33  & 86  & 38.37\% \\
+\midrule
+Total Unique        & 262 & 168 & 430 & 39.07\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/dataset_distribution.png}
+\caption{Comparison of raw dataset counts ($N=612$, containing 182 exact duplicates) against the deduplicated, group-stratified 80/20 train--test partition ($N=430$).}
+\label{fig:dataset_dist}
+\end{figure}
+
+\subsection{Dataset Limitations}
+After deduplication, the dataset exhibits three notable constraints: (i) modest sample size ($N=430$ unique images), which limits statistical power; (ii) moderate class imbalance ($39.07\%$ Cataract vs.\ $60.93\%$ Normal), mitigated during training via balanced class weights; and (iii) heterogeneous acquisition conditions, including varying cropping scales, ambient illumination, and corneal specular reflections.
+
+\section{Proposed Methodology}
+The end-to-end classification architecture is illustrated in Fig.~\ref{fig:architecture} and follows a deterministic seven-stage workflow:
+\begin{center}
+\small
+$\text{Eye Image} \rightarrow \text{Preprocessing} \rightarrow \text{HOG/LBP/GLCM}$\\
+$\rightarrow \text{Feature Vector} \rightarrow \text{StandardScaler} \rightarrow \text{RBF-SVM} \rightarrow \text{Eval.}$
+\end{center}
+Every preprocessing transformation operates independently per image, while feature scaling (\texttt{StandardScaler}) and SVM hyperparameter optimization (\texttt{GridSearchCV}) are encapsulated within a scikit-learn \texttt{Pipeline} fitted strictly on the 344 training images.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{figures/architecture.png}
+\caption{End-to-end system architecture for automated cataract detection using OpenCV preprocessing, parallel HOG/LBP/GLCM feature extraction, training-only standardization, and RBF-kernel SVM classification.}
+\label{fig:architecture}
+\end{figure*}
+
+\section{Image Preprocessing}
+Each raw BGR eye image $I_{\text{raw}}$ undergoes six deterministic OpenCV operations designed to standardize geometry and local contrast without erasing lens opacity cues:
+\begin{enumerate}
+    \item \textbf{Integrity Validation:} Checks file existence, non-zero dimensions, and valid channel rank; converts BGR inputs to RGB.
+    \item \textbf{Spatial Resizing:} Standardizes images to $128\times128$ pixels using \texttt{cv2.INTER\_AREA} when downsampling high-resolution scans (suppressing aliasing) and \texttt{cv2.INTER\_LINEAR} when upsampling small thumbnails.
+    \item \textbf{Grayscale Conversion:} Maps RGB channels to single-channel luminance $I_{\text{gray}}$ via \texttt{cv2.COLOR\_RGB2GRAY}.
+    \item \textbf{Gaussian Smoothing:} Applies a mild $3\times3$ Gaussian kernel ($\sigma$ computed automatically from kernel size) to attenuate high-frequency sensor noise while preserving pupil borders and cloudy lens texture.
+    \item \textbf{Contrast Enhancement (CLAHE):} Applies Contrast Limited Adaptive Histogram Equalization~\cite{zuiderveld1994clahe} with \texttt{clipLimit=2.0} and \texttt{tileGridSize=(8,8)} to normalize uneven illumination across ocular regions without over-amplifying specular highlights.
+    \item \textbf{Normalization:} Converts the enhanced image to \texttt{float32} in $[0,1]$ via $I_{\text{norm}} = I_{\text{clahe}}/255.0$, while retaining quantized integer representations for texture co-occurrence calculations.
+\end{enumerate}
+
+\section{Feature Extraction}
+\subsection{Histogram of Oriented Gradients (HOG)}
+HOG~\cite{dalal2005hog} quantifies local shape and edge orientation distributions around the iris and pupil boundary, which appear sharp in normal eyes and diffused in cataractous lenses. Horizontal and vertical spatial derivatives $G_x$ and $G_y$ yield gradient magnitude $M(x,y)$ and orientation $\theta(x,y)$:
+\begin{equation}
+M(x,y) = \sqrt{G_x^2 + G_y^2}, \quad \theta(x,y) = \operatorname{atan2}(G_y, G_x).
+\end{equation}
+With power-law gamma compression (\texttt{transform\_sqrt=True}), $9$ unsigned orientation bins, $16\times16$ pixel cells ($8\times8$ cell grid on $128\times128$ images), and $2\times2$ cell blocks ($7\times7$ blocks) under \texttt{L2-Hys} block normalization, HOG produces a vector $\mathbf{f}_{\text{HOG}} \in \mathbb{R}^{1764}$ ($7\times7\times2\times2\times9$).
+
+\subsection{Local Binary Patterns (LBP)}
+LBP~\cite{ojala2002lbp} characterizes fine-grained ocular surface micro-texture by thresholding $P$ circularly symmetric neighbors $g_p$ at radius $R$ against the center pixel intensity $g_c$:
+\begin{equation}
+\operatorname{LBP}_{P,R}(x_c, y_c) = \sum_{p=0}^{P-1} s(g_p - g_c)\, 2^p, \quad s(u) = \begin{cases} 1, & u \ge 0 \\ 0, & u < 0. \end{cases}
+\end{equation}
+Using rotation-invariant uniform patterns (\texttt{method=''uniform''}), patterns with at most two bitwise $0/1$ transitions map to $P+1$ bins and all remaining patterns map to a single bin ($P+2$ total bins). To capture multi-scale lens texture without inflating dimensionality, we compute L1-normalized histograms at $(P=8, R=1)$ ($10$ bins) and $(P=16, R=2)$ ($18$ bins), yielding $\mathbf{f}_{\text{LBP}} \in \mathbb{R}^{28}$.
+
+\subsection{Gray-Level Co-occurrence Matrix (GLCM)}
+GLCM~\cite{haralick1973glcm} measures second-order spatial gray-level dependencies $P(i,j \mid d, \theta)$ between pixel pairs separated by distance $d$ and angle $\theta$. After quantizing the CLAHE-enhanced image to $G=64$ gray levels to reduce matrix sparsity, symmetric normalized co-occurrence matrices are computed over $d \in \{1,3,5\}$ pixels and $\theta \in \{0^\circ, 45^\circ, 90^\circ, 135^\circ\}$. Five Haralick descriptors are extracted per $(d,\theta)$:
+\begin{align}
+\text{Contrast} &= \sum_{i,j} P(i,j)(i-j)^2, \\
+\text{Dissimilarity} &= \sum_{i,j} P(i,j)|i-j|, \\
+\text{Homogeneity} &= \sum_{i,j} \frac{P(i,j)}{1 + (i-j)^2}, \\
+\text{Energy} &= \sqrt{\sum_{i,j} P(i,j)^2}, \\
+\text{Correlation} &= \sum_{i,j} \frac{(i-\mu_i)(j-\mu_j)P(i,j)}{\sigma_i \sigma_j}.
+\end{align}
+Averaging each property across the four angles yields a compact, rotation-invariant texture descriptor $\mathbf{f}_{\text{GLCM}} \in \mathbb{R}^{15}$ ($3 \times 5$).
+
+\subsection{Combined Feature Representation}
+Concatenating all three descriptors forms a unified 1,807-dimensional feature vector:
+\begin{equation}
+\mathbf{f}_{\text{comb}} = \left[\mathbf{f}_{\text{HOG}}^\top,\; \mathbf{f}_{\text{LBP}}^\top,\; \mathbf{f}_{\text{GLCM}}^\top\right]^\top \in \mathbb{R}^{1807}.
+\end{equation}
+
+\section{Support Vector Machine Classification}
+All experiments employ the Support Vector Machine (\texttt{SVC})~\cite{cortes1995svm} exclusively. Because gradient magnitudes, normalized histograms, and GLCM statistics span vastly different numerical scales, each feature coordinate $x_j$ is standardized inside the training pipeline via \texttt{StandardScaler}:
+\begin{equation}
+z_j = \frac{x_j - \mu_{j,\text{train}}}{\sigma_{j,\text{train}}}.
+\end{equation}
+
+Given labeled training pairs $\{(\mathbf{z}_i, y_i)\}_{i=1}^{N_{\text{train}}}$ with $y_i \in \{-1, +1\}$, soft-margin SVM seeks a maximum-margin separating hyperplane $\mathbf{w}^\top \phi(\mathbf{z}) + b = 0$ in a reproducing kernel Hilbert space by solving:
+\begin{equation}
+\begin{aligned}
+\min_{\mathbf{w}, b, \boldsymbol{\xi}} \quad & \frac{1}{2}\|\mathbf{w}\|^2 + C \sum_{i=1}^{N_{\text{train}}} w_{y_i}\xi_i \\
+\text{s.t.} \quad & y_i\big(\mathbf{w}^\top\phi(\mathbf{z}_i)+b\big) \ge 1 - \xi_i,\quad \xi_i \ge 0,
+\end{aligned}
+\end{equation}
+where $C > 0$ controls the trade-off between margin maximization and misclassification penalty, and class weights $w_{y_i}$ balance the 60.8\%/39.2\% training class ratio (\texttt{class\_weight=''balanced''}). Through Lagrangian duality, the classifier relies only on inner products evaluated via the Radial Basis Function (RBF) kernel:
+\begin{equation}
+K(\mathbf{z}_i, \mathbf{z}_j) = \exp\!\big(-\gamma \|\mathbf{z}_i - \mathbf{z}_j\|^2\big), \quad \gamma > 0,
+\end{equation}
+yielding the decision score:
+\begin{equation}
+f(\mathbf{z}) = \sum_{i \in \mathcal{S}} \alpha_i y_i K(\mathbf{z}_i, \mathbf{z}) + b,
+\end{equation}
+where $\mathcal{S}$ denotes the set of support vectors with non-zero dual coefficients $\alpha_i$. Higher $\gamma$ creates tighter local decision boundaries around support vectors, whereas smaller $\gamma$ produces smoother global boundaries. Calibrated posterior probabilities are additionally obtained via internal 5-fold Platt scaling (\texttt{probability=True}).
+
+Hyperparameters are optimized exclusively on the training split via \texttt{GridSearchCV} using 5-fold \texttt{StratifiedGroupKFold} over $C \in \{0.1, 1.0, 10.0, 50.0, 100.0\}$ and $\gamma \in \{\text{scale}, \text{auto}, 0.01, 0.001, 0.0001\}$ ($25$ configurations $\times 5$ folds $= 125$ fits per feature set), refitting on cross-validation accuracy.
+
+\section{Experimental Setup}
+\subsection{Hardware and Software Environment}
+All experiments were executed on an Apple M2 CPU (8 cores, 16\,GB unified memory, macOS) using Python~3.11.15, NumPy~2.4.6, Pandas~3.1.2, OpenCV~5.1.0, scikit-learn~1.9.1~\cite{pedregosa2011sklearn}, scikit-image~0.26.0~\cite{vanderwalt2014skimage}, Matplotlib~3.11.2, Seaborn~0.13.2, and Joblib~1.6.0, with random seed fixed to $42$.
+
+\subsection{Protocol and Evaluation Metrics}
+The pipeline configuration is summarized in Table~\ref{tab:exp_setup}. With \textit{Cataract} defined as the positive class ($1$), generalization on the untouched test set ($N_{\text{test}}=86$) is measured via Accuracy, Precision, Recall (Sensitivity), F1-score, Specificity ($\text{TN}/(\text{TN}+\text{FP})$), ROC-AUC, Average Precision (PR-AUC), Confusion Matrix, 5-fold Cross-Validation Accuracy, Training Time, and Prediction Time. Model selection between HOG, LBP, GLCM, and Combined feature sets is governed strictly by training CV performance.
+
+\begin{table}[t]
+\centering
+\caption{Experimental Pipeline and Hyperparameter Configuration}
+\label{tab:exp_setup}
+\footnotesize
+\begin{tabular}{ll}
+\toprule
+Component & Configuration \\
+\midrule
+Resolution & $128 \times 128$ grayscale, float32 $[0,1]$ \\
+Preprocessing & $3\times3$ Gaussian blur + CLAHE ($2.0$, $8\times8$) \\
+HOG & 9 bins, $16\times16$ cell, $2\times2$ block, L2-Hys ($1,764$-d) \\
+LBP & Uniform $(P=8,R=1) + (P=16,R=2)$ ($28$-d) \\
+GLCM & 64 levels, $d\in\{1,3,5\}$, 5 props, angle-avg ($15$-d) \\
+Combined & $\text{HOG} \oplus \text{LBP} \oplus \text{GLCM}$ ($1,807$-d) \\
+Scaling & \texttt{StandardScaler} (fit on training split only) \\
+Classifier & \texttt{SVC(kernel=''rbf'', class\_weight=''balanced'')} \\
+Grid Search & $C\in\{0.1,1,10,50,100\}$, $\gamma\in\{\text{scale},\text{auto},10^{-2..-4}\}$ \\
+CV Strategy & 5-fold \texttt{StratifiedGroupKFold} (seed $42$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Discussion}
+\subsection{Feature Extraction Comparison}
+Table~\ref{tab:feature_comp} reports the 5-fold training cross-validation results alongside held-out test metrics across all four feature extractors, and Fig.~\ref{fig:feat_comp} illustrates test-set performance across metrics. On training cross-validation, the Combined representation ($\text{HOG}+\text{LBP}+\text{GLCM}$) achieved the highest mean CV accuracy ($84.61\% \pm 5.81\%$) and highest mean CV ROC-AUC ($0.9109$), marginally outperforming standalone HOG ($84.60\%$ CV accuracy, $0.9042$ CV ROC-AUC) and substantially outperforming standalone LBP ($78.20\%$) and GLCM ($70.93\%$). Consequently, the Combined RBF-SVM model ($C=10.0$, $\gamma=\text{scale}$) was selected by cross-validation as the final model.
+
+\begin{table*}[t]
+\centering
+\caption{SVM Performance Across Feature Extraction Configurations (CV on $N_{\text{train}}=344$; Test on $N_{\text{test}}=86$)}
+\label{tab:feature_comp}
+\begin{tabular}{lcccccccccc}
+\toprule
+Feature Set & Dim & Best $(C, \gamma)$ & CV Acc. & CV AUC & Test Acc. & Prec. & Recall & F1 & Spec. & Test AUC \\
+\midrule
+HOG & 1,764 & $(10.0, \text{scale})$ & 0.8460 & 0.9042 & 0.9419 & 0.9667 & 0.8788 & 0.9206 & 0.9811 & 0.9811 \\
+LBP & 28 & $(100.0, 0.001)$ & 0.7820 & 0.8537 & 0.7791 & 0.6842 & 0.7879 & 0.7324 & 0.7736 & 0.8634 \\
+GLCM & 15 & $(50.0, \text{scale})$ & 0.7093 & 0.7312 & 0.8140 & 0.7179 & 0.8485 & 0.7778 & 0.7925 & 0.8754 \\
+\textbf{Combined} & \textbf{1,807} & $\mathbf{(10.0, \textbf{scale})}$ & \textbf{0.8461} & \textbf{0.9109} & \textbf{0.9419} & \textbf{0.9667} & \textbf{0.8788} & \textbf{0.9206} & \textbf{0.9811} & \textbf{0.9800} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/feature_comparison.png}
+\caption{Held-out test performance comparison of RBF-SVM across HOG, LBP, GLCM, and Combined feature sets.}
+\label{fig:feat_comp}
+\end{figure}
+
+\subsection{Final SVM Model Evaluation}
+Table~\ref{tab:final_metrics} summarizes the complete test-set metrics and per-class breakdown for the CV-selected Combined RBF-SVM model. Across 86 unseen test images, the classifier attains $94.19\%$ accuracy ($81/86$ correct), $96.67\%$ precision, $87.88\%$ recall, $92.06\%$ F1-score, $98.11\%$ specificity, and $0.9800$ ROC-AUC ($0.9713$ Average Precision). Total grid-search training time across 125 fits was $13.17\,\text{s}$, while test-set inference required $0.0457\,\text{s}$ total ($0.53\,\text{ms}$ per feature vector, and $\approx 20\text{--}34\,\text{ms}$ per raw PNG image including disk decoding, preprocessing, and feature extraction via \texttt{src/prediction.py}).
+
+\begin{table}[t]
+\centering
+\caption{Final Selected SVM Performance Summary ($N_{\text{test}}=86$)}
+\label{tab:final_metrics}
+\footnotesize
+\begin{tabular}{lc}
+\toprule
+Evaluation Metric & Observed Value \\
+\midrule
+CV Accuracy (5-Fold Train) & $0.8461 \pm 0.0581$ \\
+CV ROC-AUC (5-Fold Train) & $0.9109 \pm 0.0282$ \\
+Test Accuracy & $0.9419$ ($81/86$) \\
+Test Precision (Cataract) & $0.9667$ \\
+Test Recall / Sensitivity (Cataract) & $0.8788$ \\
+Test F1-Score (Cataract) & $0.9206$ \\
+Test Specificity (Normal) & $0.9811$ \\
+Test ROC-AUC & $0.9800$ \\
+Test Average Precision (PR-AUC) & $0.9713$ \\
+GridSearchCV Training Time & $13.172\,\text{s}$ \\
+Test Prediction Time (86 vectors) & $0.0457\,\text{s}$ ($0.53\,\text{ms/img}$) \\
+\midrule
+Normal Class (Prec. / Rec. / F1) & $0.9286 / 0.9811 / 0.9541$ \\
+Cataract Class (Prec. / Rec. / F1) & $0.9667 / 0.8788 / 0.9206$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Confusion Matrix, ROC, and Precision-Recall Analysis}
+Fig.~\ref{fig:cm} shows the confusion matrix for the final Combined SVM model: $52/53$ Normal eyes are classified correctly ($\text{FP}=1$), and $29/33$ Cataract eyes are detected ($\text{FN}=4$). Figs.~\ref{fig:roc} and~\ref{fig:pr} plot the ROC and Precision-Recall curves across all four feature sets. Both HOG ($\text{AUC}=0.9811$, $\text{AP}=0.9722$) and Combined ($\text{AUC}=0.9800$, $\text{AP}=0.9713$) exhibit strong ranking separation across decision thresholds, well above the 0.384 positive-class prevalence baseline.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\columnwidth]{figures/confusion_matrix.png}
+\caption{Confusion matrix of the CV-selected Combined RBF-SVM on the held-out test set ($N_{\text{test}}=86$: $\text{TN}=52$, $\text{FP}=1$, $\text{FN}=4$, $\text{TP}=29$).}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.90\columnwidth]{figures/roc_curve.png}
+\caption{Held-out test ROC curves comparing HOG, LBP, GLCM, and the CV-selected Combined RBF-SVM model.}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.90\columnwidth]{figures/precision_recall_curve.png}
+\caption{Held-out test Precision-Recall curves for the Cataract positive class across all four feature configurations.}
+\label{fig:pr}
+\end{figure}
+
+\subsection{Discussion}
+HOG dominates the discriminative signal among individual descriptors ($94.19\%$ test accuracy vs.\ $77.91\%$ for LBP and $81.40\%$ for GLCM) because spatially localized gradient cells preserve the geometric distinction between a crisp normal pupil--iris boundary and the diffused contours of an opacified lens, whereas global LBP and GLCM histograms discard spatial layout. Concatenating HOG, LBP, and GLCM provides complementary global texture cues that improve training cross-validation ROC-AUC from $0.9042$ to $0.9109$ while maintaining identical test accuracy ($94.19\%$) and F1-score ($0.9206$). Notice also that test accuracy ($94.19\%$) exceeds mean 5-fold CV accuracy ($84.61\%$), reflecting statistical variance on a modest 86-sample test fold rather than a guarantee of universal superiority; SVM performance depends strongly on feature quality and cohort characteristics, and different classifiers may perform comparably or better under larger sample regimes.
+
+\section{Conclusion and Future Scope}
+This work implemented and evaluated a reproducible, leakage-free cataract detection system driven exclusively by handcrafted HOG, LBP, and GLCM features with an RBF-kernel Support Vector Machine. Auditing the 612-image dataset uncovered 182 exact duplicates and 52.9\% raw test-split leakage, underscoring the necessity of hash-based deduplication and group-aware stratification prior to training. Using strictly training-fitted standardization and 5-fold cross-validation, the Combined RBF-SVM model achieved $84.61\%$ CV accuracy ($0.9109$ CV ROC-AUC) and generalized to $94.19\%$ accuracy, $96.67\%$ precision, $87.88\%$ recall, $98.11\%$ specificity, and $0.9800$ ROC-AUC on the unseen test split.
+
+Key limitations include the small post-deduplication cohort size ($430$ unique images), moderate class imbalance, and lack of automated pupil/iris localization prior to global feature extraction. Future work should investigate (i) automated corneal/pupillary region-of-interest segmentation to suppress eyelid and background skin variance, (ii) dimensionality reduction (e.g., PCA or mutual-information selection) on the 1,807-d feature vector, and (iii) multi-center external validation across standardized slit-lamp and smartphone cameras. Finally, this pipeline is strictly an experimental research prototype and is not a clinically validated diagnostic system.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
